@@ -1,0 +1,71 @@
+resource "aws_cognito_user_pool" "{{ resource_name }}" {
+  name = "{{ resource_name }}"
+
+  password_policy {
+    minimum_length                   = {{ config.min_password_length | default(8) }}
+    require_lowercase                = {{ config.require_lowercase | default(true) | lower }}
+    require_uppercase                = {{ config.require_uppercase | default(true) | lower }}
+    require_numbers                  = {{ config.require_numbers | default(true) | lower }}
+    require_symbols                  = {{ config.require_symbols | default(false) | lower }}
+    temporary_password_validity_days = {{ config.temp_password_days | default(7) }}
+  }
+
+  {% if config.mfa_enabled %}
+  mfa_configuration = "OPTIONAL"
+  software_token_mfa_configuration {
+    enabled = true
+  }
+  {% else %}
+  mfa_configuration = "OFF"
+  {% endif %}
+
+  email_configuration {
+    email_sending_account = "COGNITO_DEFAULT"
+  }
+
+  auto_verified_attributes = ["email"]
+
+  account_recovery_setting {
+    recovery_mechanism {
+      name     = "verified_email"
+      priority = 1
+    }
+  }
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+
+resource "aws_cognito_user_pool_client" "{{ resource_name }}" {
+  name         = "{{ resource_name }}-client"
+  user_pool_id = aws_cognito_user_pool.{{ resource_name }}.id
+
+  generate_secret                      = {{ config.generate_secret | default(false) | lower }}
+  explicit_auth_flows                  = {{ config.auth_flows | default(['ALLOW_USER_SRP_AUTH', 'ALLOW_REFRESH_TOKEN_AUTH']) | tojson }}
+  access_token_validity                = {{ config.access_token_validity_hours | default(1) }}
+  id_token_validity                    = {{ config.id_token_validity_hours | default(1) }}
+  refresh_token_validity               = {{ config.refresh_token_validity_days | default(30) }}
+  enable_token_revocation              = true
+  prevent_user_existence_errors        = "ENABLED"
+
+  {% if config.callback_urls %}
+  callback_urls = {{ config.callback_urls | tojson }}
+  logout_urls   = {{ config.logout_urls | default([]) | tojson }}
+  allowed_oauth_flows_user_pool_client = true
+  allowed_oauth_flows                  = ["code"]
+  allowed_oauth_scopes                 = ["email", "openid", "profile"]
+  supported_identity_providers         = ["COGNITO"]
+  {% endif %}
+}
+
+{% if config.enable_identity_pool %}
+resource "aws_cognito_identity_pool" "{{ resource_name }}" {
+  identity_pool_name               = "{{ resource_name }}-identity"
+  allow_unauthenticated_identities = {{ config.allow_unauthenticated | default(false) | lower }}
+
+  cognito_identity_providers {
+    client_id               = aws_cognito_user_pool_client.{{ resource_name }}.id
+    provider_name           = aws_cognito_user_pool.{{ resource_name }}.endpoint
+    server_side_token_check = false
+  }
+}
+{% endif %}

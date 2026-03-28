@@ -1,0 +1,57 @@
+resource "aws_msk_cluster" "{{ resource_name }}" {
+  cluster_name           = "{{ resource_name }}"
+  kafka_version          = "{{ config.kafka_version | default('3.6.0') }}"
+  number_of_broker_nodes = {{ config.broker_count | default(3) }}
+
+  broker_node_group_info {
+    instance_type   = "{{ config.instance_type | default('kafka.m5.large') }}"
+    client_subnets  = [{% for s in (config.subnet_refs | default([])) %}aws_subnet.{{ s }}.id, {% endfor %}]
+    storage_info {
+      ebs_storage_info {
+        volume_size = {{ config.storage_gb | default(100) }}
+      }
+    }
+  }
+
+  encryption_info {
+    encryption_in_transit {
+      client_broker = "{{ config.client_broker_encryption | default('TLS_PLAINTEXT') }}"
+      in_cluster    = {{ config.in_cluster_encryption | default(true) | lower }}
+    }
+  }
+
+  {% if config.sasl_scram %}
+  client_authentication {
+    sasl {
+      scram = true
+    }
+  }
+  {% elif config.sasl_iam %}
+  client_authentication {
+    sasl {
+      iam = true
+    }
+  }
+  {% endif %}
+
+  configuration_info {
+    arn      = aws_msk_configuration.{{ resource_name }}.arn
+    revision = aws_msk_configuration.{{ resource_name }}.latest_revision
+  }
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+
+resource "aws_msk_configuration" "{{ resource_name }}" {
+  name           = "{{ resource_name }}-config"
+  kafka_versions = ["{{ config.kafka_version | default('3.6.0') }}"]
+
+  server_properties = <<EOF
+auto.create.topics.enable = {{ config.auto_create_topics | default(false) | lower }}
+default.replication.factor = {{ config.replication_factor | default(3) }}
+min.insync.replicas = {{ config.min_insync_replicas | default(2) }}
+num.io.threads = {{ config.io_threads | default(8) }}
+num.network.threads = {{ config.network_threads | default(5) }}
+num.partitions = {{ config.default_partitions | default(1) }}
+EOF
+}

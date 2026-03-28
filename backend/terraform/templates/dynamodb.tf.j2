@@ -1,0 +1,39 @@
+resource "aws_dynamodb_table" "{{ resource_name }}" {
+  name           = "{{ config.table_name | default(resource_name) }}"
+  billing_mode   = "{{ config.billing_mode | default('PAY_PER_REQUEST') }}"
+  hash_key       = "{{ config.hash_key | default('id') }}"
+
+  {% if config.range_key %}
+  range_key = "{{ config.range_key }}"
+  {% endif %}
+
+  {% if config.billing_mode == 'PROVISIONED' %}
+  read_capacity  = {{ config.read_cu | default(5) }}
+  write_capacity = {{ config.write_cu | default(5) }}
+  {% endif %}
+
+  attribute {
+    name = "{{ config.hash_key | default('id') }}"
+    type = "S"
+  }
+
+  {% if config.range_key %}
+  attribute {
+    name = "{{ config.range_key }}"
+    type = "S"
+  }
+  {% endif %}
+
+  {% if config.ttl_attribute %}
+  ttl {
+    attribute_name = "{{ config.ttl_attribute }}"
+    enabled        = true
+  }
+  {% endif %}
+
+  point_in_time_recovery {
+    enabled = {{ config.pitr | default(false) | lower }}
+  }
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}

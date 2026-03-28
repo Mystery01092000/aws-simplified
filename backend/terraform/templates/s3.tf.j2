@@ -1,0 +1,23 @@
+resource "aws_s3_bucket" "{{ resource_name }}" {
+  bucket = "{{ config.bucket_name | default(resource_name + '-bucket') }}"
+
+  tags = {
+    Name      = "{{ resource_name }}"
+    ManagedBy = "CloudForge"
+  }
+}
+
+resource "aws_s3_bucket_versioning" "{{ resource_name }}" {
+  bucket = aws_s3_bucket.{{ resource_name }}.id
+  versioning_configuration {
+    status = "{{ config.versioning | default('Disabled') }}"
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "{{ resource_name }}" {
+  bucket                  = aws_s3_bucket.{{ resource_name }}.id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}

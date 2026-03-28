@@ -1,0 +1,67 @@
+resource "aws_iam_role" "{{ resource_name }}_sfn" {
+  name = "{{ resource_name }}-sfn-role"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Action    = "sts:AssumeRole"
+      Effect    = "Allow"
+      Principal = { Service = "states.amazonaws.com" }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "{{ resource_name }}_sfn" {
+  name = "{{ resource_name }}-sfn-policy"
+  role = aws_iam_role.{{ resource_name }}_sfn.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["lambda:InvokeFunction"]
+        Resource = "*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["logs:CreateLogDelivery", "logs:GetLogDelivery", "logs:UpdateLogDelivery",
+                    "logs:DeleteLogDelivery", "logs:ListLogDeliveries", "logs:PutLogEvents",
+                    "logs:PutResourcePolicy", "logs:DescribeResourcePolicies", "logs:DescribeLogGroups"]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
+resource "aws_sfn_state_machine" "{{ resource_name }}" {
+  name     = "{{ resource_name }}"
+  role_arn = aws_iam_role.{{ resource_name }}_sfn.arn
+  type     = "{{ config.type | default('STANDARD') }}"
+
+  definition = jsonencode({
+    Comment = "{{ config.description | default('CloudForge managed state machine') }}"
+    StartAt = "{{ config.start_state | default('Start') }}"
+    States = {
+      "{{ config.start_state | default('Start') }}" = {
+        Type = "Pass"
+        End  = true
+      }
+    }
+  })
+
+  {% if config.logging_enabled %}
+  logging_configuration {
+    log_destination        = "${aws_cloudwatch_log_group.{{ resource_name }}_sfn.arn}:*"
+    include_execution_data = true
+    level                  = "{{ config.log_level | default('ALL') }}"
+  }
+  {% endif %}
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+
+{% if config.logging_enabled %}
+resource "aws_cloudwatch_log_group" "{{ resource_name }}_sfn" {
+  name              = "/aws/states/{{ resource_name }}"
+  retention_in_days = {{ config.log_retention_days | default(7) }}
+}
+{% endif %}

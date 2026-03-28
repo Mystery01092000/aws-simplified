@@ -1,0 +1,13 @@
+resource "aws_kms_key" "{{ resource_name }}" {
+  description             = "{{ config.description | default(resource_name + ' KMS key') }}"
+  deletion_window_in_days = {{ config.deletion_window | default(10) }}
+  enable_key_rotation     = {{ config.key_rotation | default(true) | lower }}
+  multi_region            = {{ config.multi_region | default(false) | lower }}
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+
+resource "aws_kms_alias" "{{ resource_name }}" {
+  name          = "alias/{{ resource_name }}"
+  target_key_id = aws_kms_key.{{ resource_name }}.key_id
+}

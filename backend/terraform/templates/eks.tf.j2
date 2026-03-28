@@ -1,0 +1,58 @@
+resource "aws_iam_role" "{{ resource_name }}_cluster" {
+  name = "{{ resource_name }}-cluster-role"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{ Action = "sts:AssumeRole", Effect = "Allow", Principal = { Service = "eks.amazonaws.com" } }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "{{ resource_name }}_cluster_policy" {
+  policy_arn = "arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"
+  role       = aws_iam_role.{{ resource_name }}_cluster.name
+}
+
+resource "aws_eks_cluster" "{{ resource_name }}" {
+  name     = "{{ resource_name }}"
+  role_arn = aws_iam_role.{{ resource_name }}_cluster.arn
+  version  = "{{ config.k8s_version | default('1.31') }}"
+
+  vpc_config {
+    subnet_ids              = [{% for s in (config.subnet_refs | default([])) %}aws_subnet.{{ s }}.id, {% endfor %}]
+    endpoint_private_access = {{ config.private_access | default(true) | lower }}
+    endpoint_public_access  = {{ config.public_access | default(true) | lower }}
+  }
+
+  depends_on = [aws_iam_role_policy_attachment.{{ resource_name }}_cluster_policy]
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+
+resource "aws_iam_role" "{{ resource_name }}_node" {
+  name = "{{ resource_name }}-node-role"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{ Action = "sts:AssumeRole", Effect = "Allow", Principal = { Service = "ec2.amazonaws.com" } }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "{{ resource_name }}_node_policy" {
+  for_each   = toset(["AmazonEKSWorkerNodePolicy", "AmazonEC2ContainerRegistryReadOnly", "AmazonEKS_CNI_Policy"])
+  policy_arn = "arn:aws:iam::aws:policy/${each.value}"
+  role       = aws_iam_role.{{ resource_name }}_node.name
+}
+
+resource "aws_eks_node_group" "{{ resource_name }}" {
+  cluster_name    = aws_eks_cluster.{{ resource_name }}.name
+  node_group_name = "{{ resource_name }}-nodes"
+  node_role_arn   = aws_iam_role.{{ resource_name }}_node.arn
+  subnet_ids      = [{% for s in (config.subnet_refs | default([])) %}aws_subnet.{{ s }}.id, {% endfor %}]
+  instance_types  = {{ config.instance_types | default(['t3.medium']) | tojson }}
+
+  scaling_config {
+    desired_size = {{ config.desired_nodes | default(2) }}
+    max_size     = {{ config.max_nodes | default(4) }}
+    min_size     = {{ config.min_nodes | default(1) }}
+  }
+
+  depends_on = [aws_iam_role_policy_attachment.{{ resource_name }}_node_policy]
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}

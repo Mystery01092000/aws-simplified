@@ -1,0 +1,66 @@
+resource "aws_cloudwatch_log_group" "{{ resource_name }}" {
+  name              = "/cloudforge/{{ resource_name }}"
+  retention_in_days = {{ config.retention_days | default(30) }}
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+
+{% if config.alarms %}
+{% for alarm in config.alarms %}
+resource "aws_cloudwatch_metric_alarm" "{{ resource_name }}_{{ loop.index }}" {
+  alarm_name          = "{{ resource_name }}-{{ alarm.name | default('alarm-' + loop.index | string) }}"
+  comparison_operator = "{{ alarm.comparison | default('GreaterThanOrEqualToThreshold') }}"
+  evaluation_periods  = {{ alarm.evaluation_periods | default(2) }}
+  metric_name         = "{{ alarm.metric | default('CPUUtilization') }}"
+  namespace           = "{{ alarm.namespace | default('AWS/EC2') }}"
+  period              = {{ alarm.period | default(300) }}
+  statistic           = "{{ alarm.statistic | default('Average') }}"
+  threshold           = {{ alarm.threshold | default(80) }}
+  alarm_description   = "{{ alarm.description | default('CloudForge managed alarm') }}"
+
+  {% if alarm.sns_topic_arn %}
+  alarm_actions = ["{{ alarm.sns_topic_arn }}"]
+  ok_actions    = ["{{ alarm.sns_topic_arn }}"]
+  {% endif %}
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+{% endfor %}
+{% else %}
+resource "aws_cloudwatch_metric_alarm" "{{ resource_name }}_cpu" {
+  alarm_name          = "{{ resource_name }}-high-cpu"
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  evaluation_periods  = 2
+  metric_name         = "CPUUtilization"
+  namespace           = "AWS/EC2"
+  period              = 300
+  statistic           = "Average"
+  threshold           = {{ config.cpu_threshold | default(80) }}
+  alarm_description   = "CPU utilization exceeded {{ config.cpu_threshold | default(80) }}%"
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+{% endif %}
+
+{% if config.dashboard %}
+resource "aws_cloudwatch_dashboard" "{{ resource_name }}" {
+  dashboard_name = "{{ resource_name }}"
+
+  dashboard_body = jsonencode({
+    widgets = [
+      {
+        type       = "metric"
+        properties = {
+          title  = "{{ resource_name }} Overview"
+          period = 300
+          stat   = "Average"
+          view   = "timeSeries"
+          metrics = [
+            ["AWS/EC2", "CPUUtilization"]
+          ]
+        }
+      }
+    ]
+  })
+}
+{% endif %}

@@ -1,0 +1,35 @@
+resource "aws_db_subnet_group" "{{ resource_name }}" {
+  name       = "{{ resource_name }}-subnet-group"
+  subnet_ids = [{% for s in subnet_ids %}aws_subnet.{{ s }}.id, {% endfor %}]
+
+  tags = {
+    Name      = "{{ resource_name }}-subnet-group"
+    ManagedBy = "CloudForge"
+  }
+}
+
+resource "aws_db_instance" "{{ resource_name }}" {
+  identifier        = "{{ resource_name }}"
+  engine            = "{{ config.engine | default('mysql') }}"
+  engine_version    = "{{ config.engine_version | default('8.0') }}"
+  instance_class    = "{{ config.instance_class | default('db.t3.micro') }}"
+  allocated_storage = {{ config.allocated_storage | default(20) }}
+
+  db_name  = "{{ config.db_name | default('appdb') }}"
+  username = "{{ config.master_username | default('admin') }}"
+  password = "{{ config.master_password | default('change_me_in_prod') }}"
+
+  multi_az               = {{ config.multi_az | default(false) | lower }}
+  publicly_accessible    = false
+  skip_final_snapshot    = true
+  db_subnet_group_name   = aws_db_subnet_group.{{ resource_name }}.name
+
+  vpc_security_group_ids = [
+    {% for sg in config.security_groups | default([]) %}aws_security_group.{{ sg }}.id,{% endfor %}
+  ]
+
+  tags = {
+    Name      = "{{ resource_name }}"
+    ManagedBy = "CloudForge"
+  }
+}

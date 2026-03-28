@@ -1,0 +1,43 @@
+resource "aws_launch_template" "{{ resource_name }}" {
+  name_prefix   = "{{ resource_name }}-"
+  image_id      = "{{ config.ami | default('ami-0c55b159cbfafe1f0') }}"
+  instance_type = "{{ config.instance_type | default('t3.micro') }}"
+
+  {% if config.key_pair %}
+  key_name = "{{ config.key_pair }}"
+  {% endif %}
+
+  network_interfaces {
+    associate_public_ip_address = {{ config.public_ip | default(false) | lower }}
+    security_groups             = [{% for sg in (config.security_groups | default([])) %}aws_security_group.{{ sg }}.id, {% endfor %}]
+  }
+
+  tag_specifications {
+    resource_type = "instance"
+    tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+  }
+
+  lifecycle { create_before_destroy = true }
+}
+
+resource "aws_autoscaling_group" "{{ resource_name }}" {
+  name                = "{{ resource_name }}"
+  min_size            = {{ config.min_size | default(1) }}
+  max_size            = {{ config.max_size | default(3) }}
+  desired_capacity    = {{ config.desired_capacity | default(2) }}
+  vpc_zone_identifier = [{% for s in (config.subnet_refs | default([])) %}aws_subnet.{{ s }}.id, {% endfor %}]
+
+  launch_template {
+    id      = aws_launch_template.{{ resource_name }}.id
+    version = "$Latest"
+  }
+
+  health_check_type         = "{{ config.health_check_type | default('EC2') }}"
+  health_check_grace_period = {{ config.health_check_grace | default(300) }}
+
+  tag {
+    key                 = "Name"
+    value               = "{{ resource_name }}"
+    propagate_at_launch = true
+  }
+}

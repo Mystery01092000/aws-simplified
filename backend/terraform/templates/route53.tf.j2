@@ -1,0 +1,16 @@
+{% if config.create_zone %}
+resource "aws_route53_zone" "{{ resource_name }}" {
+  name = "{{ config.domain_name }}"
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+{% endif %}
+
+{% for record in config.records | default([]) %}
+resource "aws_route53_record" "{{ resource_name }}_{{ loop.index }}" {
+  zone_id = {% if config.create_zone %}aws_route53_zone.{{ resource_name }}.zone_id{% else %}"{{ config.zone_id }}"{% endif %}
+  name    = "{{ record.name }}"
+  type    = "{{ record.type | default('A') }}"
+  ttl     = {{ record.ttl | default(300) }}
+  records = {{ record.values | tojson }}
+}
+{% endfor %}

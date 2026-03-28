@@ -1,0 +1,75 @@
+{% if config.type | default('STREAM') | upper == 'FIREHOSE' %}
+resource "aws_s3_bucket" "{{ resource_name }}_dest" {
+  bucket = "{{ resource_name }}-firehose-dest-${data.aws_caller_identity.current.account_id}"
+  tags   = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+
+resource "aws_iam_role" "{{ resource_name }}_firehose" {
+  name = "{{ resource_name }}-firehose-role"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Action    = "sts:AssumeRole"
+      Effect    = "Allow"
+      Principal = { Service = "firehose.amazonaws.com" }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "{{ resource_name }}_firehose" {
+  name = "{{ resource_name }}-firehose-policy"
+  role = aws_iam_role.{{ resource_name }}_firehose.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["s3:AbortMultipartUpload", "s3:GetBucketLocation", "s3:GetObject",
+                  "s3:ListBucket", "s3:ListBucketMultipartUploads", "s3:PutObject"]
+      Resource = ["${aws_s3_bucket.{{ resource_name }}_dest.arn}",
+                  "${aws_s3_bucket.{{ resource_name }}_dest.arn}/*"]
+    }]
+  })
+}
+
+resource "aws_kinesis_firehose_delivery_stream" "{{ resource_name }}" {
+  name        = "{{ resource_name }}"
+  destination = "extended_s3"
+
+  extended_s3_configuration {
+    role_arn        = aws_iam_role.{{ resource_name }}_firehose.arn
+    bucket_arn      = aws_s3_bucket.{{ resource_name }}_dest.arn
+    prefix          = "{{ config.s3_prefix | default('data/') }}"
+    buffer_interval = {{ config.buffer_interval_seconds | default(60) }}
+    buffer_size     = {{ config.buffer_size_mb | default(5) }}
+    compression_format = "{{ config.compression | default('UNCOMPRESSED') }}"
+  }
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+
+{% else %}
+resource "aws_kinesis_stream" "{{ resource_name }}" {
+  name             = "{{ resource_name }}"
+  retention_period = {{ config.retention_hours | default(24) }}
+
+  {% if config.stream_mode | default('PROVISIONED') | upper == 'ON_DEMAND' %}
+  stream_mode_details {
+    stream_mode = "ON_DEMAND"
+  }
+  {% else %}
+  shard_count = {{ config.shard_count | default(1) }}
+  stream_mode_details {
+    stream_mode = "PROVISIONED"
+  }
+  {% endif %}
+
+  encryption_type = "{{ config.encryption_type | default('KMS') }}"
+  {% if config.encryption_type | default('KMS') == 'KMS' %}
+  kms_key_id      = "{{ config.kms_key_id | default('alias/aws/kinesis') }}"
+  {% endif %}
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+{% endif %}
+
+data "aws_caller_identity" "current" {}

@@ -1,0 +1,21 @@
+resource "aws_instance" "{{ resource_name }}" {
+  ami           = "{{ config.ami | default('ami-0c55b159cbfafe1f0') }}"
+  instance_type = "{{ config.instance_type | default('t3.micro') }}"
+  count         = {{ config.count | default(1) }}
+
+  subnet_id = {% if config.subnet_ref %}aws_subnet.{{ config.subnet_ref }}.id{% else %}aws_subnet.subnet_public_1.id{% endif %}
+
+  vpc_security_group_ids = [
+    {% for sg in config.security_groups | default([]) %}aws_security_group.{{ sg }}.id,{% endfor %}
+  ]
+
+  {% if config.key_pair %}
+  key_name = "{{ config.key_pair }}"
+  {% endif %}
+
+  tags = {
+    Name        = "{{ resource_name }}-${count.index}"
+    ManagedBy   = "CloudForge"
+    Environment = "{{ environment | default('production') }}"
+  }
+}

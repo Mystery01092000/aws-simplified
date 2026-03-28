@@ -1,0 +1,26 @@
+resource "aws_security_group" "{{ resource_name }}" {
+  name        = "{{ resource_name }}"
+  description = "{{ config.description | default(resource_name + ' security group') }}"
+  vpc_id      = aws_vpc.main.id
+
+  {% for rule in config.ingress_rules | default([]) %}
+  ingress {
+    from_port   = {{ rule.from_port | default(0) }}
+    to_port     = {{ rule.to_port | default(0) }}
+    protocol    = "{{ rule.protocol | default('tcp') }}"
+    cidr_blocks = {{ rule.cidr_blocks | default(['0.0.0.0/0']) | tojson }}
+    description = "{{ rule.description | default('') }}"
+  }
+  {% endfor %}
+
+  {% for rule in config.egress_rules | default([{'from_port': 0, 'to_port': 0, 'protocol': '-1', 'cidr_blocks': ['0.0.0.0/0']}]) %}
+  egress {
+    from_port   = {{ rule.from_port | default(0) }}
+    to_port     = {{ rule.to_port | default(0) }}
+    protocol    = "{{ rule.protocol | default('-1') }}"
+    cidr_blocks = {{ rule.cidr_blocks | default(['0.0.0.0/0']) | tojson }}
+  }
+  {% endfor %}
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}

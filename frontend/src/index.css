@@ -1,0 +1,92 @@
+:root {
+  --primary: #FF9900;
+  --primary-dark: #E68A00;
+  --bg-canvas: #0D1117;
+  --bg-surface: #161B22;
+  --bg-surface-elevated: #1C2128;
+  --border: #30363D;
+  --border-focus: #FF9900;
+  --text-main: #FFFFFF;
+  --text-muted: #8B949E;
+  
+  --compute: #FF9900;
+  --storage: #3F8624;
+  --database: #2E73B8;
+  --network: #8C4FFF;
+  --security: #DD344C;
+  
+  --success: #3FB950;
+  --warning: #D29922;
+  --danger: #F85149;
+  --info: #58A6FF;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-main);
+  font-family: 'Inter', 'SF Pro', system-ui, sans-serif;
+  overflow: hidden; /* Avoid scrollbars by default for full app views */
+}
+
+/* Modern clean scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-canvas); 
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border); 
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted); 
+}
+
+* {
+  box-sizing: border-box;
+}
+
+/* Base heading styles */
+h1, h2, h3, h4, h5, h6 {
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+}
+
+/* Inputs and interactive bases */
+input, select, textarea {
+  font-family: inherit;
+  background: var(--bg-surface-elevated);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  border-radius: 4px;
+  padding: 8px 12px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+input:focus, select:focus, textarea:focus {
+  border-color: var(--border-focus);
+}
+
+/* Clean reset for buttons */
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  color: inherit;
+}
+
+/* Utility classes */
+.flex { display: flex; }
+.flex-col { flex-direction: column; }
+.items-center { align-items: center; }
+.justify-center { justify-content: center; }
+.justify-between { justify-content: space-between; }
+.h-screen { height: 100vh; }
+.w-full { width: 100%; }
+.h-full { height: 100%; }
+.flex-1 { flex: 1; }

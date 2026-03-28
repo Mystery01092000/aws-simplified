@@ -1,0 +1,20 @@
+resource "aws_ebs_volume" "{{ resource_name }}" {
+  availability_zone = "{{ config.availability_zone | default('us-east-1a') }}"
+  size              = {{ config.volume_gb | default(100) }}
+  type              = "{{ config.volume_type | default('gp3') }}"
+
+  {% if config.volume_type == 'io1' or config.volume_type == 'io2' %}
+  iops = {{ config.iops | default(3000) }}
+  {% endif %}
+  {% if config.volume_type == 'gp3' %}
+  iops       = {{ config.iops | default(3000) }}
+  throughput = {{ config.throughput_mb | default(125) }}
+  {% endif %}
+
+  encrypted  = {{ config.encrypted | default(true) | lower }}
+  {% if config.kms_key_id %}
+  kms_key_id = "{{ config.kms_key_id }}"
+  {% endif %}
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}

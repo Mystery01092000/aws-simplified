@@ -1,0 +1,40 @@
+resource "aws_lb" "{{ resource_name }}" {
+  name               = "{{ resource_name }}"
+  load_balancer_type = "network"
+  internal           = {{ config.internal | default(false) | lower }}
+  subnets            = [{% for s in (config.subnet_refs | default([])) %}aws_subnet.{{ s }}.id, {% endfor %}]
+
+  enable_cross_zone_load_balancing = {{ config.cross_zone | default(true) | lower }}
+  enable_deletion_protection       = false
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+
+resource "aws_lb_target_group" "{{ resource_name }}" {
+  name        = "{{ resource_name }}-tg"
+  port        = {{ config.target_port | default(80) }}
+  protocol    = "{{ config.protocol | default('TCP') }}"
+  vpc_id      = aws_vpc.main.id
+  target_type = "{{ config.target_type | default('instance') }}"
+
+  health_check {
+    protocol            = "{{ config.health_check_protocol | default('TCP') }}"
+    port                = "traffic-port"
+    healthy_threshold   = 3
+    unhealthy_threshold = 3
+    interval            = 30
+  }
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+
+resource "aws_lb_listener" "{{ resource_name }}" {
+  load_balancer_arn = aws_lb.{{ resource_name }}.arn
+  port              = {{ config.listener_port | default(80) }}
+  protocol          = "{{ config.protocol | default('TCP') }}"
+
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.{{ resource_name }}.arn
+  }
+}

@@ -1,0 +1,42 @@
+resource "aws_ecr_repository" "{{ resource_name }}" {
+  name                 = "{{ config.repo_name | default(resource_name) | lower }}"
+  image_tag_mutability = "{{ config.tag_mutability | default('MUTABLE') }}"
+
+  image_scanning_configuration {
+    scan_on_push = {{ config.scan_on_push | default(true) | lower }}
+  }
+
+  {% if config.encryption_type == 'KMS' %}
+  encryption_configuration {
+    encryption_type = "KMS"
+    {% if config.kms_key %}
+    kms_key = "{{ config.kms_key }}"
+    {% endif %}
+  }
+  {% else %}
+  encryption_configuration {
+    encryption_type = "AES256"
+  }
+  {% endif %}
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+
+resource "aws_ecr_lifecycle_policy" "{{ resource_name }}" {
+  repository = aws_ecr_repository.{{ resource_name }}.name
+
+  policy = jsonencode({
+    rules = [
+      {
+        rulePriority = 1
+        description  = "Keep last {{ config.max_images | default(30) }} images"
+        selection = {
+          tagStatus   = "any"
+          countType   = "imageCountMoreThan"
+          countNumber = {{ config.max_images | default(30) }}
+        }
+        action = { type = "expire" }
+      }
+    ]
+  })
+}

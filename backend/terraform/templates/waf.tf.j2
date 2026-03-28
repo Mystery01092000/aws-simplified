@@ -1,0 +1,87 @@
+resource "aws_wafv2_web_acl" "{{ resource_name }}" {
+  name  = "{{ resource_name }}"
+  scope = "{{ config.scope | default('REGIONAL') }}"
+
+  default_action {
+    {% if config.default_action | default('allow') == 'block' %}
+    block {}
+    {% else %}
+    allow {}
+    {% endif %}
+  }
+
+  {% if config.aws_managed_rules | default(true) %}
+  rule {
+    name     = "AWSManagedRulesCommonRuleSet"
+    priority = 1
+    override_action { none {} }
+    statement {
+      managed_rule_group_statement {
+        name        = "AWSManagedRulesCommonRuleSet"
+        vendor_name = "AWS"
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "{{ resource_name }}-common-rules"
+      sampled_requests_enabled   = true
+    }
+  }
+
+  rule {
+    name     = "AWSManagedRulesKnownBadInputsRuleSet"
+    priority = 2
+    override_action { none {} }
+    statement {
+      managed_rule_group_statement {
+        name        = "AWSManagedRulesKnownBadInputsRuleSet"
+        vendor_name = "AWS"
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "{{ resource_name }}-bad-inputs"
+      sampled_requests_enabled   = true
+    }
+  }
+  {% endif %}
+
+  {% if config.rate_limit %}
+  rule {
+    name     = "{{ resource_name }}-rate-limit"
+    priority = 10
+    action { {% if config.rate_limit_action | default('block') == 'count' %}count{% else %}block{% endif %} {} }
+    statement {
+      rate_based_statement {
+        limit              = {{ config.rate_limit | default(2000) }}
+        aggregate_key_type = "IP"
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "{{ resource_name }}-rate-limit"
+      sampled_requests_enabled   = true
+    }
+  }
+  {% endif %}
+
+  visibility_config {
+    cloudwatch_metrics_enabled = true
+    metric_name                = "{{ resource_name }}"
+    sampled_requests_enabled   = true
+  }
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+
+{% if config.log_enabled %}
+resource "aws_cloudwatch_log_group" "{{ resource_name }}_waf" {
+  name              = "aws-waf-logs-{{ resource_name }}"
+  retention_in_days = {{ config.log_retention_days | default(7) }}
+}
+
+resource "aws_wafv2_web_acl_logging_configuration" "{{ resource_name }}" {
+  log_destination_configs = [aws_cloudwatch_log_group.{{ resource_name }}_waf.arn]
+  resource_arn            = aws_wafv2_web_acl.{{ resource_name }}.arn
+}
+{% endif %}

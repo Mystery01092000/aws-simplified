@@ -1,0 +1,19 @@
+resource "aws_elasticache_subnet_group" "{{ resource_name }}" {
+  name       = "{{ resource_name }}-subnet-group"
+  subnet_ids = [{% for s in subnet_ids %}aws_subnet.{{ s }}.id, {% endfor %}]
+}
+
+resource "aws_elasticache_cluster" "{{ resource_name }}" {
+  cluster_id           = "{{ resource_name }}"
+  engine               = "{{ config.engine | default('redis') }}"
+  engine_version       = "{{ config.engine_version | default('7.0') }}"
+  node_type            = "{{ config.node_type | default('cache.t3.micro') }}"
+  num_cache_nodes      = {{ config.num_nodes | default(1) }}
+  parameter_group_name = "{{ config.parameter_group | default('default.redis7') }}"
+  port                 = {{ config.port | default(6379) }}
+  subnet_group_name    = aws_elasticache_subnet_group.{{ resource_name }}.name
+
+  security_group_ids = [{% for sg in (config.security_groups | default([])) %}aws_security_group.{{ sg }}.id, {% endfor %}]
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}

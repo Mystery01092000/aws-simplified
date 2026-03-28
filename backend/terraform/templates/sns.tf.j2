@@ -1,0 +1,23 @@
+resource "aws_sns_topic" "{{ resource_name }}" {
+  name = "{{ config.topic_name | default(resource_name) }}"
+  {% if config.fifo %}
+  fifo_topic                  = true
+  content_based_deduplication = {{ config.content_dedup | default(false) | lower }}
+  {% endif %}
+
+  {% if config.kms_key_id %}
+  kms_master_key_id = "{{ config.kms_key_id }}"
+  {% endif %}
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+
+{% if config.email_subscriptions %}
+{% for email in config.email_subscriptions %}
+resource "aws_sns_topic_subscription" "{{ resource_name }}_email_{{ loop.index }}" {
+  topic_arn = aws_sns_topic.{{ resource_name }}.arn
+  protocol  = "email"
+  endpoint  = "{{ email }}"
+}
+{% endfor %}
+{% endif %}

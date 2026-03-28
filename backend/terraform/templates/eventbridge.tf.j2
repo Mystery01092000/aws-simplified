@@ -1,0 +1,38 @@
+resource "aws_cloudwatch_event_bus" "{{ resource_name }}" {
+  {% if config.custom_bus %}
+  name = "{{ resource_name }}"
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+  {% else %}
+  name = "default"
+  {% endif %}
+}
+
+resource "aws_cloudwatch_event_rule" "{{ resource_name }}" {
+  name        = "{{ resource_name }}"
+  description = "{{ config.description | default('CloudForge managed EventBridge rule') }}"
+  {% if config.custom_bus %}
+  event_bus_name = aws_cloudwatch_event_bus.{{ resource_name }}.name
+  {% endif %}
+
+  {% if config.schedule_expression %}
+  schedule_expression = "{{ config.schedule_expression }}"
+  {% elif config.event_pattern %}
+  event_pattern = jsonencode({{ config.event_pattern | tojson }})
+  {% else %}
+  schedule_expression = "rate(1 hour)"
+  {% endif %}
+
+  state = "{{ config.state | default('ENABLED') }}"
+  tags  = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}
+
+{% if config.target_arn %}
+resource "aws_cloudwatch_event_target" "{{ resource_name }}" {
+  rule      = aws_cloudwatch_event_rule.{{ resource_name }}.name
+  target_id = "{{ resource_name }}-target"
+  arn       = "{{ config.target_arn }}"
+  {% if config.custom_bus %}
+  event_bus_name = aws_cloudwatch_event_bus.{{ resource_name }}.name
+  {% endif %}
+}
+{% endif %}

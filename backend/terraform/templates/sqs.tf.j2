@@ -1,0 +1,22 @@
+resource "aws_sqs_queue" "{{ resource_name }}" {
+  name                       = "{{ config.queue_name | default(resource_name) }}"
+  delay_seconds              = {{ config.delay_seconds | default(0) }}
+  max_message_size           = {{ config.max_message_size | default(262144) }}
+  message_retention_seconds  = {{ config.retention_seconds | default(345600) }}
+  receive_wait_time_seconds  = {{ config.receive_wait_time | default(0) }}
+  visibility_timeout_seconds = {{ config.visibility_timeout | default(30) }}
+
+  {% if config.fifo %}
+  fifo_queue                  = true
+  content_based_deduplication = {{ config.content_dedup | default(false) | lower }}
+  {% endif %}
+
+  {% if config.dlq_arn %}
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = "{{ config.dlq_arn }}"
+    maxReceiveCount     = {{ config.max_receive_count | default(3) }}
+  })
+  {% endif %}
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}

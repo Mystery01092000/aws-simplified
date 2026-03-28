@@ -1,0 +1,61 @@
+resource "aws_cloudfront_distribution" "{{ resource_name }}" {
+  enabled             = true
+  is_ipv6_enabled     = true
+  comment             = "{{ resource_name }} distribution"
+  default_root_object = "{{ config.default_root_object | default('index.html') }}"
+
+  {% if config.s3_origin_bucket %}
+  origin {
+    domain_name              = "{{ config.s3_origin_bucket }}.s3.amazonaws.com"
+    origin_id                = "{{ resource_name }}-s3-origin"
+    origin_access_control_id = aws_cloudfront_origin_access_control.{{ resource_name }}.id
+  }
+  {% elif config.alb_origin_dns %}
+  origin {
+    domain_name = "{{ config.alb_origin_dns }}"
+    origin_id   = "{{ resource_name }}-alb-origin"
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "https-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+    }
+  }
+  {% endif %}
+
+  default_cache_behavior {
+    allowed_methods        = {{ config.allowed_methods | default('["GET", "HEAD"]') | tojson }}
+    cached_methods         = ["GET", "HEAD"]
+    target_origin_id       = "{{ resource_name }}-{{ 's3' if config.s3_origin_bucket else 'alb' }}-origin"
+    viewer_protocol_policy = "redirect-to-https"
+    compress               = true
+
+    forwarded_values {
+      query_string = false
+      cookies { forward = "none" }
+    }
+
+    min_ttl     = 0
+    default_ttl = {{ config.default_ttl | default(86400) }}
+    max_ttl     = {{ config.max_ttl | default(31536000) }}
+  }
+
+  restrictions {
+    geo_restriction { restriction_type = "none" }
+  }
+
+  viewer_certificate {
+    cloudfront_default_certificate = true
+  }
+
+  {% if config.s3_origin_bucket %}
+  resource "aws_cloudfront_origin_access_control" "{{ resource_name }}" {
+    name                              = "{{ resource_name }}-oac"
+    origin_access_control_origin_type = "s3"
+    signing_behavior                  = "always"
+    signing_protocol                  = "sigv4"
+  }
+  {% endif %}
+
+  tags = { Name = "{{ resource_name }}", ManagedBy = "CloudForge" }
+}

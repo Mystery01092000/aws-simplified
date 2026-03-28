@@ -1,0 +1,55 @@
+resource "aws_iam_role" "{{ resource_name }}_exec" {
+  name = "{{ resource_name }}-exec-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Action    = "sts:AssumeRole"
+      Effect    = "Allow"
+      Principal = { Service = "lambda.amazonaws.com" }
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "{{ resource_name }}_basic" {
+  role       = aws_iam_role.{{ resource_name }}_exec.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
+}
+
+resource "aws_lambda_function" "{{ resource_name }}" {
+  function_name = "{{ resource_name }}"
+  role          = aws_iam_role.{{ resource_name }}_exec.arn
+  runtime       = "{{ config.runtime | default('python3.12') }}"
+  handler       = "{{ config.handler | default('index.handler') }}"
+  memory_size   = {{ config.memory_mb | default(128) }}
+  timeout       = {{ config.timeout_sec | default(30) }}
+
+  {% if config.s3_bucket %}
+  s3_bucket = "{{ config.s3_bucket }}"
+  s3_key    = "{{ config.s3_key | default('function.zip') }}"
+  {% else %}
+  # Placeholder — replace with actual deployment package
+  filename         = "/dev/null"
+  source_code_hash = "placeholder"
+  {% endif %}
+
+  {% if config.env_vars %}
+  environment {
+    variables = {
+      {% for k, v in config.env_vars.items() %}
+      "{{ k }}" = "{{ v }}"
+      {% endfor %}
+    }
+  }
+  {% endif %}
+
+  vpc_config {
+    subnet_ids         = [{% for s in (config.subnet_refs | default([])) %}aws_subnet.{{ s }}.id, {% endfor %}]
+    security_group_ids = [{% for sg in (config.security_groups | default([])) %}aws_security_group.{{ sg }}.id, {% endfor %}]
+  }
+
+  tags = {
+    Name      = "{{ resource_name }}"
+    ManagedBy = "CloudForge"
+  }
+}
